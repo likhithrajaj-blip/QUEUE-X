@@ -1,0 +1,14 @@
+{
+  "name": "queuex",
+  "version": "1.0.0",
+  "description": "QueueX — Smart Digital Token & Virtual Queue Management System for College Administrative Offices",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "dev": "node --watch src/server.js",
+    "seed": "node src/seed.js",
+    "test": "node --test test/*.test.js"
+  },
+  "dependencies": {}
+}

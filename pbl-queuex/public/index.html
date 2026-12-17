@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>QueueX — Easy Campus Queue System</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">Q</span>
+        <span>QueueX</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link active" href="/">Home</a>
+        <a class="nav-link" href="/join">Get Token</a>
+        <a class="nav-link" href="/admin">Staff Desk</a>
+        <a class="nav-link" href="/display">TV Screen</a>
+        <a class="nav-link" href="/qr">QR Codes</a>
+        <a class="nav-link" href="/demo" style="background:#eef2ff; color:#4f46e5;">Live Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div id="active-token-banner" style="display:none; margin-bottom: 1.25rem;"></div>
+
+    <section class="hero">
+      <div>
+        <span class="badge" style="background: rgba(255,255,255,0.16); color:#fff; margin-bottom:0.65rem;">
+          <span class="live-dot"></span> Simple • Fast • No App Needed
+        </span>
+        <h1>Wait anywhere.<br />Walk in only when it's your turn.</h1>
+        <p>
+          Pick an office, tap your service, and get a digital token on your phone in seconds.
+        </p>
+        <div style="display:flex; gap:0.75rem; flex-wrap:wrap; margin-top:1.25rem;">
+          <a href="/join" class="btn btn-lg" style="background:#fff; color:#3730a3;">Get My Token →</a>
+          <a href="/demo" class="btn btn-lg" style="background:rgba(255,255,255,0.15); color:#fff; border:1px solid rgba(255,255,255,0.3);">
+            Try Side-by-Side Demo
+          </a>
+        </div>
+      </div>
+
+      <div style="background: rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2); border-radius:18px; padding:1.25rem; min-width:220px;">
+        <div style="font-size:0.8rem; text-transform:uppercase; letter-spacing:0.05em; color:#e0e7ff; font-weight:700;">Right Now on Campus</div>
+        <div style="display:grid; grid-template-columns:1fr 1fr; gap:1rem; margin-top:0.85rem;">
+          <div>
+            <div id="hero-offices" class="tabular" style="font-size:1.75rem; font-weight:800;">—</div>
+            <div style="font-size:0.82rem; color:#e0e7ff;">Open Offices</div>
+          </div>
+          <div>
+            <div id="hero-waiting" class="tabular" style="font-size:1.75rem; font-weight:800;">—</div>
+            <div style="font-size:0.82rem; color:#e0e7ff;">Waiting Now</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3 Big Easy Role Cards -->
+    <section class="grid grid-3" style="margin-bottom: 2rem;">
+      <a href="/join" class="role-card">
+        <div>
+          <div class="role-icon" style="background:var(--primary-soft);">🎓</div>
+          <h2 style="margin:0 0 0.3rem; font-size:1.2rem;">Student / Visitor</h2>
+          <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
+            Need fee payment, certificates, or admissions help? Get a digital token in 2 taps.
+          </p>
+        </div>
+        <span class="btn btn-primary" style="width:100%;">Get a Token →</span>
+      </a>
+
+      <a href="/admin" class="role-card">
+        <div>
+          <div class="role-icon" style="background:var(--emerald-soft);">🧑‍💼</div>
+          <h2 style="margin:0 0 0.3rem; font-size:1.2rem;">Office Staff</h2>
+          <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
+            Call the next student to your counter, skip if absent, or mark visits done.
+          </p>
+        </div>
+        <span class="btn btn-emerald" style="width:100%;">Open Staff Desk →</span>
+      </a>
+
+      <div class="role-card">
+        <div>
+          <div class="role-icon" style="background:var(--amber-soft);">📺</div>
+          <h2 style="margin:0 0 0.3rem; font-size:1.2rem;">Hallway TV &amp; QR Codes</h2>
+          <p style="margin:0; color:var(--text-muted); font-size:0.92rem;">
+            Show the live "Now Serving" board on a screen or print QR posters for your door.
+          </p>
+        </div>
+        <div style="display:flex; gap:0.5rem;">
+          <a href="/display" class="btn btn-outline" style="flex:1;">TV Screen</a>
+          <a href="/qr" class="btn btn-outline" style="flex:1;">QR Posters</a>
+        </div>
+      </div>
+    </section>
+
+    <!-- Quick Pick Office -->
+    <section>
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem; gap:1rem; flex-wrap:wrap;">
+        <div>
+          <h2 style="margin:0; font-size:1.3rem;">Tap an Office to Join Its Line</h2>
+          <p style="margin:0.15rem 0 0; color:var(--text-muted); font-size:0.92rem;">Live waiting count and estimated wait time updated automatically.</p>
+        </div>
+        <button id="refresh-btn" class="btn btn-outline btn-sm">Refresh</button>
+      </div>
+      <div id="offices-grid" class="grid grid-3"></div>
+    </section>
+  </main>
+
+  <script type="module">
+    import { api, escapeHtml, formatDuration, showToast } from '/js/common.js';
+
+    const officesGrid = document.getElementById('offices-grid');
+    const heroOffices = document.getElementById('hero-offices');
+    const heroWaiting = document.getElementById('hero-waiting');
+    const activeBanner = document.getElementById('active-token-banner');
+
+    async function checkSavedToken() {
+      const savedId = localStorage.getItem('queuex_active_token');
+      if (!savedId) return;
+      try {
+        const { token } = await api(`/api/tokens/${encodeURIComponent(savedId)}`);
+        if (['waiting', 'called', 'serving', 'skipped'].includes(token.status)) {
+          const isTurn = token.status === 'called';
+          activeBanner.style.display = 'block';
+          activeBanner.innerHTML = `
+            <div class="card" style="background:${isTurn ? 'var(--emerald-soft)' : 'var(--primary-soft)'}; border-color:${isTurn ? '#6ee7b7' : '#c7d2fe'}; display:flex; align-items:center; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+              <div>
+                <span class="badge ${isTurn ? 'badge-emerald' : 'badge-primary'}">${isTurn ? "IT'S YOUR TURN!" : 'YOUR ACTIVE TOKEN'}</span>
+                <strong style="margin-left:0.5rem; font-size:1.15rem;">${escapeHtml(token.token_code)}</strong>
+                <span style="color:var(--text-muted); margin-left:0.4rem;">
+                  at ${escapeHtml(token.office.name)}
+                  ${isTurn ? `— Go to ${escapeHtml(token.counter?.name || 'counter')}` : `• ${token.aheadCount} ahead`}
+                </span>
+              </div>
+              <a href="/token/${encodeURIComponent(token.id)}" class="btn ${isTurn ? 'btn-emerald' : 'btn-primary'} btn-sm">Open My Ticket →</a>
+            </div>
+          `;
+        } else {
+          localStorage.removeItem('queuex_active_token');
+        }
+      } catch {
+        localStorage.removeItem('queuex_active_token');
+      }
+    }
+
+    async function loadOffices() {
+      try {
+        const { offices } = await api('/api/offices');
+        heroOffices.textContent = offices.filter((o) => o.is_active).length;
+        heroWaiting.textContent = offices.reduce((sum, o) => sum + o.stats.waitingCount, 0);
+
+        officesGrid.innerHTML = offices
+          .map((o) => {
+            const waitLabel = o.stats.waitingCount === 0
+              ? 'No wait right now'
+              : `${o.stats.waitingCount} waiting • ~${formatDuration(o.stats.estimatedWaitSeconds)}`;
+
+            return `
+              <article class="card card-elevated" style="display:flex; flex-direction:column; justify-content:space-between; gap:1rem;">
+                <div>
+                  <div style="display:flex; justify-content:space-between; align-items:start; gap:0.5rem; margin-bottom:0.35rem;">
+                    <h3 style="margin:0; font-size:1.15rem;">${escapeHtml(o.name)}</h3>
+                    <span class="badge ${o.is_active ? 'badge-emerald' : 'badge-rose'}">
+                      ${o.is_active ? 'Open' : 'Paused'}
+                    </span>
+                  </div>
+                  <div style="font-size:0.86rem; color:var(--text-subtle); margin-bottom:0.75rem;">
+                    📍 ${escapeHtml(o.location || 'Campus Office')}
+                  </div>
+
+                  <div style="background:var(--surface-alt); border-radius:12px; padding:0.8rem; font-size:0.9rem; font-weight:600; color:var(--text);">
+                    ⏱ ${escapeHtml(waitLabel)}
+                  </div>
+                </div>
+
+                <div style="display:flex; gap:0.5rem;">
+                  <a href="/join/${encodeURIComponent(o.slug)}" class="btn btn-primary" style="flex:1;">
+                    Get Token →
+                  </a>
+                  <a href="/qr#${encodeURIComponent(o.slug)}" class="btn btn-outline btn-sm" title="Show QR Code">QR</a>
+                </div>
+              </article>
+            `;
+          })
+          .join('');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('refresh-btn').addEventListener('click', loadOffices);
+    checkSavedToken();
+    loadOffices();
+    setInterval(loadOffices, 15000);
+  </script>
+</body>
+</html>

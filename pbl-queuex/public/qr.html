@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Printable QR Posters — QueueX</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header class="topbar no-print">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">Q</span>
+        <span>QueueX</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/join">Get Token</a>
+        <a class="nav-link" href="/admin">Staff Desk</a>
+        <a class="nav-link" href="/display">TV Screen</a>
+        <a class="nav-link active" href="/qr">QR Codes</a>
+        <a class="nav-link" href="/demo">Live Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <div class="no-print" style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:1rem;">
+      <div>
+        <h1 style="margin:0; font-size:1.5rem;">Office QR Check-In Posters</h1>
+        <p style="margin:0.25rem 0 0; color:var(--text-muted); font-size:0.92rem;">
+          Print and display these QR codes outside office entrances so students can scan and join from their phone browser.
+        </p>
+      </div>
+      <button onclick="window.print()" class="btn btn-primary">Print Posters</button>
+    </div>
+
+    <div class="card no-print" style="margin-bottom:1.25rem; display:flex; align-items:center; justify-content:space-between; gap:0.75rem; flex-wrap:wrap; padding:0.85rem 1rem;">
+      <div style="display:flex; align-items:center; gap:0.65rem; flex:1; min-width:240px; flex-wrap:wrap;">
+        <label for="qr-base-url" style="font-size:0.85rem; font-weight:700; color:var(--text-muted); white-space:nowrap;">QR Target URL:</label>
+        <input id="qr-base-url" class="input" type="url" style="max-width:320px; padding:0.4rem 0.65rem; font-size:0.88rem;" />
+        <button id="apply-base-url-btn" type="button" class="btn btn-outline btn-sm">Update QRs</button>
+      </div>
+      <span id="qr-origin-hint" style="font-size:0.82rem; color:var(--text-muted);"></span>
+    </div>
+
+    <div id="posters-grid" class="grid grid-3"></div>
+  </main>
+
+  <script type="module">
+    import { api, escapeHtml, showToast } from '/js/common.js';
+
+    const grid = document.getElementById('posters-grid');
+    const baseUrlInput = document.getElementById('qr-base-url');
+    const originHint = document.getElementById('qr-origin-hint');
+
+    let offices = [];
+    let qrBaseOrigin = window.location.origin;
+
+    function normalizeOrigin(raw) {
+      return String(raw || '').trim().replace(/\/+$/, '') || window.location.origin;
+    }
+
+    function renderPosters() {
+      const origin = normalizeOrigin(qrBaseOrigin);
+      grid.innerHTML = offices
+        .map((o) => {
+          const joinUrl = `${origin}/join/${encodeURIComponent(o.slug)}`;
+          return `
+            <article id="${escapeHtml(o.slug)}" class="card card-elevated qr-poster-card" style="text-align:center; padding:1.75rem 1.35rem;">
+              <span class="badge badge-primary" style="margin-bottom:0.6rem;">QueueX Virtual Line</span>
+              <h2 style="margin:0; font-size:1.3rem;">${escapeHtml(o.name)}</h2>
+              <div style="font-size:0.88rem; color:var(--text-muted); margin:0.25rem 0 1.15rem;">${escapeHtml(o.location)}</div>
+
+              <div style="width:210px; height:210px; margin:0 auto 1rem; padding:10px; background:#fff; border:2px solid var(--border); border-radius:16px;">
+                <img src="/api/qr?text=${encodeURIComponent(joinUrl)}" alt="QR code for ${escapeHtml(o.name)}" style="width:100%; height:100%; display:block;" />
+              </div>
+
+              <div style="font-weight:700; font-size:0.95rem; margin-bottom:0.35rem;">Scan to Join Queue — No App Required</div>
+              <div style="font-size:0.78rem; color:var(--text-subtle); word-break:break-all; margin-bottom:1rem;">${escapeHtml(joinUrl)}</div>
+
+              <div style="display:flex; flex-wrap:wrap; justify-content:center; gap:0.35rem; margin-bottom:1rem;">
+                ${o.services.map((s) => `<span class="badge badge-neutral">${escapeHtml(s.name)}</span>`).join('')}
+              </div>
+
+              <div class="no-print" style="display:flex; gap:0.5rem; justify-content:center;">
+                <a href="/join/${encodeURIComponent(o.slug)}" class="btn btn-primary btn-sm">Test Join Flow</a>
+                <button class="btn btn-outline btn-sm copy-link-btn" data-url="${escapeHtml(joinUrl)}">Copy Link</button>
+              </div>
+            </article>
+          `;
+        })
+        .join('');
+
+      grid.querySelectorAll('.copy-link-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await navigator.clipboard.writeText(btn.dataset.url);
+          showToast('Join link copied to clipboard!', 'success');
+        });
+      });
+    }
+
+    document.getElementById('apply-base-url-btn').addEventListener('click', () => {
+      qrBaseOrigin = normalizeOrigin(baseUrlInput.value);
+      baseUrlInput.value = qrBaseOrigin;
+      renderPosters();
+      showToast('QR codes updated!', 'success');
+    });
+
+    async function load() {
+      try {
+        const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+        const [officesRes, netRes] = await Promise.all([
+          api('/api/offices'),
+          isLocalhost ? api('/api/network').catch(() => null) : Promise.resolve(null),
+        ]);
+        offices = officesRes.offices;
+        if (isLocalhost && netRes?.suggestedOrigin && netRes.suggestedOrigin !== window.location.origin) {
+          qrBaseOrigin = netRes.suggestedOrigin;
+          originHint.textContent = 'Using your Wi-Fi/LAN IP so phones can scan and open the page.';
+        } else if (isLocalhost) {
+          originHint.textContent = 'Opened on localhost — replace with your PC LAN IP for phone scanning.';
+        } else {
+          originHint.textContent = 'Phones scanning this QR will open this address.';
+        }
+        baseUrlInput.value = qrBaseOrigin;
+        renderPosters();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    load();
+  </script>
+</body>
+</html>

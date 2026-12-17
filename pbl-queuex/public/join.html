@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Get a Token — QueueX</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="main-topbar" class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">Q</span>
+        <span>QueueX</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link active" href="/join">Get Token</a>
+        <a class="nav-link" href="/admin">Staff Desk</a>
+        <a class="nav-link" href="/display">TV Screen</a>
+        <a class="nav-link" href="/demo">Live Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-narrow">
+    <div class="steps-bar">
+      <div class="step-pill active" id="step-1-pill">1. Pick Office</div>
+      <div class="step-pill active" id="step-2-pill">2. Pick Service</div>
+      <div class="step-pill" id="step-3-pill">3. Track Live</div>
+    </div>
+
+    <div id="existing-ticket-alert" style="display:none; margin-bottom: 1rem;"></div>
+
+    <section class="card card-elevated" style="padding: 1.4rem;">
+      <div style="margin-bottom: 1.15rem;">
+        <h1 style="margin:0; font-size:1.45rem;">Get Your Digital Token</h1>
+        <p style="margin:0.2rem 0 0; color:var(--text-muted); font-size:0.92rem;">
+          Just 2 taps — no account or app download needed.
+        </p>
+      </div>
+
+      <form id="join-form">
+        <!-- Step 1: Office -->
+        <div class="field">
+          <label>Step 1: Which office are you visiting?</label>
+          <div id="office-cards" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+        </div>
+
+        <!-- Step 2: Service -->
+        <div class="field" style="margin-top:1.15rem;">
+          <label>Step 2: What help do you need?</label>
+          <div id="services-list" style="display:flex; flex-direction:column; gap:0.55rem;"></div>
+        </div>
+
+        <!-- Optional details hidden by default for zero friction -->
+        <div style="margin: 1rem 0;">
+          <button type="button" id="toggle-optional-btn" class="btn btn-outline btn-sm" style="width:100%; justify-content:space-between;">
+            <span>+ Add your name or roll no. (optional)</span>
+            <span id="optional-arrow">▾</span>
+          </button>
+          <div id="optional-fields" style="display:none; margin-top:0.85rem; padding:0.9rem; background:var(--surface-alt); border-radius:12px;">
+            <div class="field">
+              <label for="visitor-name">Your Name</label>
+              <input id="visitor-name" class="input" type="text" maxlength="80" placeholder="e.g. Riya Patel" />
+            </div>
+            <div class="field" style="margin-bottom:0;">
+              <label for="visitor-ref">Student / Roll ID</label>
+              <input id="visitor-ref" class="input" type="text" maxlength="40" placeholder="e.g. 23CS045" />
+            </div>
+          </div>
+        </div>
+
+        <!-- Summary bar -->
+        <div style="background:var(--primary-soft); border-radius:12px; padding:0.85rem 1rem; margin-bottom:1rem; display:flex; justify-content:space-between; align-items:center; gap:0.5rem; flex-wrap:wrap; font-size:0.9rem;">
+          <span>People ahead: <strong id="preview-waiting" class="tabular">—</strong></span>
+          <span>Est. wait: <strong id="preview-eta" class="tabular">—</strong></span>
+        </div>
+
+        <button id="submit-btn" type="submit" class="btn btn-primary btn-lg" style="width:100%;">
+          Get My Token Now →
+        </button>
+      </form>
+    </section>
+  </main>
+
+  <script type="module">
+    import { api, escapeHtml, formatDuration, showToast, unlockAudio } from '/js/common.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const isEmbed = params.get('embed') === '1';
+    if (isEmbed) {
+      document.getElementById('main-topbar').style.display = 'none';
+    }
+
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const urlSlug = pathParts[0] === 'join' && pathParts[1] ? decodeURIComponent(pathParts[1]) : null;
+
+    const officeCards = document.getElementById('office-cards');
+    const servicesList = document.getElementById('services-list');
+    const previewWaiting = document.getElementById('preview-waiting');
+    const previewEta = document.getElementById('preview-eta');
+    const submitBtn = document.getElementById('submit-btn');
+    const existingAlert = document.getElementById('existing-ticket-alert');
+    const optionalBtn = document.getElementById('toggle-optional-btn');
+    const optionalFields = document.getElementById('optional-fields');
+
+    let offices = [];
+    let selectedOffice = null;
+    let selectedServiceId = null;
+
+    optionalBtn.addEventListener('click', () => {
+      const open = optionalFields.style.display === 'block';
+      optionalFields.style.display = open ? 'none' : 'block';
+      document.getElementById('optional-arrow').textContent = open ? '▾' : '▴';
+    });
+
+    async function checkExistingTicket() {
+      if (isEmbed) return;
+      const savedId = localStorage.getItem('queuex_active_token');
+      if (!savedId) return;
+      try {
+        const { token } = await api(`/api/tokens/${encodeURIComponent(savedId)}`);
+        if (['waiting', 'called', 'serving', 'skipped'].includes(token.status)) {
+          existingAlert.style.display = 'block';
+          existingAlert.innerHTML = `
+            <div class="card" style="background:var(--amber-soft); border-color:var(--amber-border); display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+              <div style="font-size:0.9rem;">
+                You already have token <strong>${escapeHtml(token.token_code)}</strong> (${escapeHtml(token.office.name)}).
+              </div>
+              <a href="/token/${encodeURIComponent(token.id)}" class="btn btn-amber btn-sm">Open My Ticket</a>
+            </div>
+          `;
+        }
+      } catch {
+        // ignore
+      }
+    }
+
+    function renderAll() {
+      officeCards.innerHTML = offices
+        .map((o) => {
+          const isSel = selectedOffice?.slug === o.slug;
+          const waitText = o.stats.waitingCount === 0 ? 'No wait' : `${o.stats.waitingCount} waiting`;
+          return `
+            <button type="button" class="tap-card ${isSel ? 'selected' : ''}" data-office-slug="${escapeHtml(o.slug)}">
+              <div style="flex:1;">
+                <div style="font-weight:800; font-size:0.98rem;">${escapeHtml(o.name)}</div>
+                <div style="font-size:0.82rem; color:var(--text-muted);">📍 ${escapeHtml(o.location)}</div>
+              </div>
+              <span class="badge ${o.is_active ? 'badge-neutral' : 'badge-rose'}">${o.is_active ? waitText : 'Paused'}</span>
+            </button>
+          `;
+        })
+        .join('');
+
+      officeCards.querySelectorAll('[data-office-slug]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const found = offices.find((o) => o.slug === btn.dataset.officeSlug);
+          if (found) {
+            selectedOffice = found;
+            selectedServiceId = found.services.find((s) => s.is_active)?.id ?? null;
+            const suffix = isEmbed ? '?embed=1' : '';
+            history.replaceState(null, '', `/join/${encodeURIComponent(found.slug)}${suffix}`);
+            renderAll();
+          }
+        });
+      });
+
+      if (!selectedOffice) return;
+
+      const activeServices = selectedOffice.services.filter((s) => s.is_active);
+      if (!activeServices.some((s) => s.id === selectedServiceId)) {
+        selectedServiceId = activeServices[0]?.id ?? null;
+      }
+
+      servicesList.innerHTML = activeServices
+        .map(
+          (svc) => `
+            <button type="button" class="tap-card ${svc.id === selectedServiceId ? 'selected' : ''}" data-service-id="${svc.id}">
+              <div class="service-prefix">${escapeHtml(svc.code_prefix)}</div>
+              <div style="flex:1;">
+                <div style="font-weight:700; font-size:0.96rem;">${escapeHtml(svc.name)}</div>
+                <div style="font-size:0.82rem; color:var(--text-muted);">${escapeHtml(svc.description || 'Standard counter help')}</div>
+              </div>
+            </button>
+          `
+        )
+        .join('');
+
+      servicesList.querySelectorAll('[data-service-id]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedServiceId = Number(btn.dataset.serviceId);
+          renderAll();
+        });
+      });
+
+      previewWaiting.textContent = selectedOffice.stats.waitingCount;
+      previewEta.textContent =
+        selectedOffice.stats.waitingCount === 0
+          ? 'Right away (< 1 min)'
+          : `~${formatDuration(selectedOffice.stats.estimatedWaitSeconds)}`;
+
+      submitBtn.disabled = !selectedOffice.is_active || !selectedServiceId;
+      submitBtn.textContent = selectedOffice.is_active ? 'Get My Token Now →' : 'This Office Is Paused';
+    }
+
+    async function init() {
+      try {
+        const res = await api('/api/offices');
+        offices = res.offices;
+        selectedOffice = offices.find((o) => o.slug === urlSlug) || offices[0] || null;
+        selectedServiceId = selectedOffice?.services.find((s) => s.is_active)?.id ?? null;
+        renderAll();
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    }
+
+    document.getElementById('join-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!selectedOffice || !selectedServiceId) return;
+      unlockAudio();
+      submitBtn.disabled = true;
+      submitBtn.textContent = 'Creating your token...';
+
+      try {
+        const { token } = await api(`/api/offices/${encodeURIComponent(selectedOffice.slug)}/tokens`, {
+          method: 'POST',
+          body: JSON.stringify({
+            serviceId: selectedServiceId,
+            visitorName: document.getElementById('visitor-name').value.trim(),
+            visitorRef: document.getElementById('visitor-ref').value.trim(),
+          }),
+        });
+        if (!isEmbed) {
+          localStorage.setItem('queuex_active_token', token.id);
+        }
+        window.location.href = `/token/${encodeURIComponent(token.id)}${isEmbed ? '?embed=1' : ''}`;
+      } catch (err) {
+        showToast(err.message, 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = 'Get My Token Now →';
+      }
+    });
+
+    checkExistingTicket();
+    init();
+  </script>
+</body>
+</html>

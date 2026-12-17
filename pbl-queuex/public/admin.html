@@ -1,0 +1,584 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Staff Desk — QueueX</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="main-topbar" class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">Q</span>
+        <span>QueueX <span style="font-weight:500; color:var(--text-subtle); font-size:0.9rem;">Staff Desk</span></span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/join">Get Token</a>
+        <a class="nav-link active" href="/admin">Staff Desk</a>
+        <a class="nav-link" href="/display">TV Screen</a>
+        <a class="nav-link" href="/qr">QR Codes</a>
+        <a class="nav-link" href="/demo">Live Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Simple Office & Counter Bar -->
+    <section class="card" style="margin-bottom: 1.25rem; display:flex; align-items:end; justify-content:space-between; gap:1rem; flex-wrap:wrap;">
+      <div style="display:flex; gap:0.85rem; flex-wrap:wrap; flex:1;">
+        <div style="min-width:210px; flex:1;">
+          <label for="admin-office" style="display:block; font-size:0.8rem; font-weight:700; color:var(--text-subtle); margin-bottom:0.3rem;">Office</label>
+          <select id="admin-office" class="select"></select>
+        </div>
+        <div style="min-width:160px;">
+          <label for="admin-counter" style="display:block; font-size:0.8rem; font-weight:700; color:var(--text-subtle); margin-bottom:0.3rem;">Your Counter</label>
+          <select id="admin-counter" class="select"></select>
+        </div>
+      </div>
+
+      <div style="display:flex; gap:0.5rem; flex-wrap:wrap; align-items:center;">
+        <span id="admin-sse-pill" class="badge badge-neutral">Connecting...</span>
+        <button id="toggle-office-btn" class="btn btn-outline btn-sm">Pause Line</button>
+        <button id="open-add-office-btn" class="btn btn-outline btn-sm">+ New Office</button>
+        <button id="delete-office-btn" class="btn btn-danger btn-sm">Delete Office</button>
+      </div>
+    </section>
+
+    <!-- Quick Numbers -->
+    <section class="grid grid-3" style="margin-bottom:1.25rem;">
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div class="stat-label">Waiting in Line</div>
+          <div id="m-waiting" class="stat-value tabular" style="font-size:1.85rem;">0</div>
+        </div>
+        <span style="font-size:1.75rem;">⏳</span>
+      </div>
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div class="stat-label">Being Helped</div>
+          <div id="m-active" class="stat-value tabular" style="font-size:1.85rem; color:var(--emerald);">0</div>
+        </div>
+        <span style="font-size:1.75rem;">🧑‍💼</span>
+      </div>
+      <div class="card" style="display:flex; justify-content:space-between; align-items:center;">
+        <div>
+          <div class="stat-label">Done Today</div>
+          <div id="m-served" class="stat-value tabular" style="font-size:1.85rem; color:var(--primary);">0</div>
+        </div>
+        <span style="font-size:1.75rem;">✅</span>
+      </div>
+    </section>
+
+    <!-- Main Desk Control -->
+    <section class="card card-elevated" style="margin-bottom:1.25rem; padding:1.5rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:1.15rem;">
+        <div>
+          <h2 style="margin:0; font-size:1.25rem;">Counter Controls</h2>
+          <p style="margin:0.15rem 0 0; font-size:0.9rem; color:var(--text-muted);">
+            Click <strong>Call Next Student</strong> when your counter is ready.
+          </p>
+        </div>
+        <button id="call-next-btn" class="btn btn-primary btn-lg">📢 Call Next Student →</button>
+      </div>
+      <div id="active-counters-list" class="queue-list"></div>
+    </section>
+
+    <!-- Office Counters Management (Add or Delete Before/After Completion) -->
+    <section class="card" style="margin-bottom:1.25rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap; margin-bottom:0.85rem;">
+        <div>
+          <h2 style="margin:0; font-size:1.1rem;">Office Counters</h2>
+          <p style="margin:0.15rem 0 0; font-size:0.84rem; color:var(--text-muted);">
+            Add or delete counters anytime (before or after a visit finishes). Busy tokens return to the waiting line safely.
+          </p>
+        </div>
+        <form id="add-counter-form" style="display:flex; gap:0.45rem; align-items:center;">
+          <input id="new-counter-name" class="input" type="text" maxlength="40" placeholder="e.g. Counter 3" style="width:160px; padding:0.45rem 0.7rem; font-size:0.88rem;" required />
+          <button type="submit" class="btn btn-primary btn-sm">+ Add Counter</button>
+        </form>
+      </div>
+      <div id="counters-manage-list" style="display:flex; flex-wrap:wrap; gap:0.65rem;"></div>
+    </section>
+
+    <!-- Waiting & Skipped -->
+    <section class="grid grid-2" style="align-items:start;">
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+          <h2 style="margin:0; font-size:1.15rem;">Waiting Line</h2>
+          <span id="waiting-count-badge" class="badge badge-primary tabular">0 waiting</span>
+        </div>
+        <div id="waiting-list" class="queue-list"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:0.85rem;">
+          <h2 style="margin:0; font-size:1.15rem;">Skipped (Tap Recall if Back)</h2>
+          <span id="skipped-count-badge" class="badge badge-amber tabular">0</span>
+        </div>
+        <div id="skipped-list" class="queue-list"></div>
+
+        <hr style="border:0; border-top:1px solid var(--border); margin:1.25rem 0;" />
+        <h3 style="margin:0 0 0.75rem; font-size:1rem; color:var(--text-muted);">Finished Recently</h3>
+        <div id="completed-list" class="queue-list"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Add Office Modal -->
+  <div id="add-office-modal" class="modal-backdrop">
+    <div class="modal">
+      <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+        <h2 style="margin:0; font-size:1.2rem;">Add a New Office</h2>
+        <button id="close-modal-btn" class="btn btn-outline btn-sm">✕</button>
+      </div>
+      <form id="add-office-form">
+        <div class="field">
+          <label for="new-office-name">Office Name</label>
+          <input id="new-office-name" class="input" required placeholder="e.g. Campus Clinic" />
+        </div>
+        <div class="field">
+          <label for="new-office-location">Room / Building</label>
+          <input id="new-office-location" class="input" placeholder="e.g. Ground Floor, Block C" />
+        </div>
+        <div class="grid grid-2" style="gap:0.75rem;">
+          <div class="field">
+            <label for="new-service-prefix">Token Letter</label>
+            <input id="new-service-prefix" class="input" maxlength="3" required value="H" />
+          </div>
+          <div class="field">
+            <label for="new-service-name">Main Service</label>
+            <input id="new-service-name" class="input" required value="General Help" />
+          </div>
+        </div>
+        <div class="field">
+          <label for="new-office-counters">Counters</label>
+          <input id="new-office-counters" class="input" value="Counter 1, Counter 2" />
+        </div>
+        <div style="display:flex; justify-content:flex-end; gap:0.6rem; margin-top:1.15rem;">
+          <button type="button" id="cancel-modal-btn" class="btn btn-outline">Cancel</button>
+          <button type="submit" class="btn btn-primary">Add Office</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Confirm Delete Modal -->
+  <div id="confirm-modal" class="modal-backdrop">
+    <div class="modal">
+      <h2 id="confirm-title" style="margin:0 0 0.5rem; font-size:1.15rem;">Confirm Delete</h2>
+      <p id="confirm-message" style="margin:0 0 1.25rem; color:var(--text-muted); font-size:0.94rem;"></p>
+      <div style="display:flex; justify-content:flex-end; gap:0.6rem;">
+        <button type="button" id="confirm-cancel-btn" class="btn btn-outline">Keep It</button>
+        <button type="button" id="confirm-ok-btn" class="btn btn-danger">Yes, Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, escapeHtml, formatClock, formatDuration, formatElapsed, showToast, subscribeSse } from '/js/common.js';
+
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('embed') === '1') {
+      document.getElementById('main-topbar').style.display = 'none';
+    }
+
+    const officeSelect = document.getElementById('admin-office');
+    const counterSelect = document.getElementById('admin-counter');
+    const ssePill = document.getElementById('admin-sse-pill');
+    const toggleOfficeBtn = document.getElementById('toggle-office-btn');
+    const deleteOfficeBtn = document.getElementById('delete-office-btn');
+    const callNextBtn = document.getElementById('call-next-btn');
+
+    const activeCountersList = document.getElementById('active-counters-list');
+    const countersManageList = document.getElementById('counters-manage-list');
+    const skippedList = document.getElementById('skipped-list');
+    const waitingList = document.getElementById('waiting-list');
+    const completedList = document.getElementById('completed-list');
+
+    let offices = [];
+    let currentSlug = null;
+    let currentSnapshot = null;
+    let sseSource = null;
+
+    const confirmModal = document.getElementById('confirm-modal');
+    let pendingConfirmFn = null;
+    function askConfirm(title, message, onConfirm) {
+      document.getElementById('confirm-title').textContent = title;
+      document.getElementById('confirm-message').textContent = message;
+      pendingConfirmFn = onConfirm;
+      confirmModal.classList.add('open');
+    }
+    document.getElementById('confirm-cancel-btn').addEventListener('click', () => {
+      confirmModal.classList.remove('open');
+      pendingConfirmFn = null;
+    });
+    document.getElementById('confirm-ok-btn').addEventListener('click', async () => {
+      confirmModal.classList.remove('open');
+      const fn = pendingConfirmFn;
+      pendingConfirmFn = null;
+      if (fn) await fn();
+    });
+
+    function renderSnapshot(snap) {
+      currentSnapshot = snap;
+      const { office, counters, active, waiting, skipped, completedRecent, metrics } = snap;
+
+      const prevCounter = counterSelect.value;
+      if (counters.length === 0) {
+        counterSelect.innerHTML = `<option value="">No counters</option>`;
+      } else {
+        counterSelect.innerHTML = counters
+          .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+          .join('');
+        if (counters.some((c) => String(c.id) === prevCounter)) {
+          counterSelect.value = prevCounter;
+        }
+      }
+
+      // Update default next counter name suggestion
+      const newCounterInput = document.getElementById('new-counter-name');
+      if (!newCounterInput.value.trim()) {
+        newCounterInput.placeholder = `e.g. Counter ${counters.length + 1}`;
+      }
+
+      toggleOfficeBtn.textContent = office.is_active ? 'Pause Line' : 'Reopen Line';
+      toggleOfficeBtn.className = `btn btn-sm ${office.is_active ? 'btn-amber' : 'btn-emerald'}`;
+      deleteOfficeBtn.disabled = offices.length <= 1;
+
+      document.getElementById('m-waiting').textContent = metrics.waitingCount;
+      document.getElementById('m-active').textContent = metrics.activeCount;
+      document.getElementById('m-served').textContent = metrics.servedToday;
+
+      document.getElementById('waiting-count-badge').textContent = `${waiting.length} waiting`;
+      document.getElementById('skipped-count-badge').textContent = skipped.length;
+      callNextBtn.disabled = waiting.length === 0 || counters.length === 0;
+
+      // Counters management list
+      if (counters.length === 0) {
+        countersManageList.innerHTML = `<div style="color:var(--text-muted); font-size:0.9rem;">No counters left. Add a counter above to call students.</div>`;
+      } else {
+        countersManageList.innerHTML = counters
+          .map((c) => {
+            const busyToken = active.find((t) => t.counter_id === c.id);
+            return `
+              <div style="display:flex; align-items:center; gap:0.6rem; padding:0.5rem 0.75rem; border:1px solid ${busyToken ? '#6ee7b7' : 'var(--border)'}; background:${busyToken ? '#f0fdf4' : 'var(--surface-alt)'}; border-radius:12px;">
+                <span style="font-weight:700; font-size:0.92rem;">${escapeHtml(c.name)}</span>
+                <span class="badge ${busyToken ? 'badge-emerald' : 'badge-neutral'}">
+                  ${busyToken ? `Serving ${escapeHtml(busyToken.token_code)}` : 'Idle'}
+                </span>
+                <button
+                  type="button"
+                  class="btn btn-danger btn-sm delete-counter-btn"
+                  data-counter-id="${c.id}"
+                  data-counter-name="${escapeHtml(c.name)}"
+                  data-busy-code="${busyToken ? escapeHtml(busyToken.token_code) : ''}"
+                  title="Delete ${escapeHtml(c.name)}"
+                >Delete</button>
+              </div>
+            `;
+          })
+          .join('');
+      }
+
+      if (active.length === 0) {
+        activeCountersList.innerHTML = `
+          <div style="padding:1.25rem; border:2px dashed var(--border); border-radius:14px; text-align:center; color:var(--text-muted);">
+            ${counters.length === 0 ? 'Add a counter below first, then call the next student.' : 'No student at a counter right now. Click <strong>Call Next Student</strong> above!'}
+          </div>
+        `;
+      } else {
+        activeCountersList.innerHTML = active
+          .map((t) => `
+            <div class="queue-item" style="flex-direction:column; align-items:stretch; border-color:#6ee7b7; background:#f0fdf4;">
+              <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+                <div style="display:flex; align-items:center; gap:0.85rem;">
+                  <span class="queue-token-pill tabular" style="font-size:1.5rem; background:#fff; border:1px solid #a7f3d0;">${escapeHtml(t.token_code)}</span>
+                  <div>
+                    <div style="font-weight:800; font-size:1.02rem;">${escapeHtml(t.counter_name || 'Counter')} · ${escapeHtml(t.service_name)}</div>
+                    <div style="font-size:0.85rem; color:var(--text-muted);">
+                      ${t.visitor_name ? escapeHtml(t.visitor_name) : 'Student'}
+                      · Time: <strong class="tabular elapsed-clock" data-ts="${t.serving_at || t.called_at}">${formatElapsed(t.serving_at || t.called_at)}</strong>
+                    </div>
+                  </div>
+                </div>
+                <span class="badge badge-emerald">${t.status === 'serving' ? 'AT COUNTER' : 'CALLED'}</span>
+              </div>
+
+              <div style="display:flex; gap:0.55rem; flex-wrap:wrap; margin-top:0.55rem;">
+                <button class="btn btn-emerald" data-action="complete" data-id="${t.id}" style="flex:1;">✅ Done</button>
+                <button class="btn btn-outline" data-action="recall" data-id="${t.id}">🔔 Call Again</button>
+                <button class="btn btn-amber" data-action="skip" data-id="${t.id}">⏭️ Skip</button>
+              </div>
+            </div>
+          `)
+          .join('');
+      }
+
+      if (waiting.length === 0) {
+        waitingList.innerHTML = `<div style="color:var(--text-muted); font-size:0.9rem;">Nobody is waiting right now.</div>`;
+      } else {
+        waitingList.innerHTML = waiting
+          .map((t) => `
+            <div class="queue-item">
+              <div style="display:flex; align-items:center; gap:0.7rem;">
+                <span class="tabular" style="font-weight:800; color:var(--text-subtle);">#${t.position}</span>
+                <span class="queue-token-pill tabular">${escapeHtml(t.token_code)}</span>
+                <div>
+                  <div style="font-weight:700; font-size:0.92rem;">${escapeHtml(t.visitor_name || t.service_name)}</div>
+                  <div style="font-size:0.8rem; color:var(--text-subtle);">
+                    ${escapeHtml(t.service_name)} · ~${formatDuration(t.estimatedWaitSeconds)} wait
+                  </div>
+                </div>
+              </div>
+              <button class="btn btn-outline btn-sm" data-action="skip" data-id="${t.id}">Skip</button>
+            </div>
+          `)
+          .join('');
+      }
+
+      if (skipped.length === 0) {
+        skippedList.innerHTML = `<div style="color:var(--text-muted); font-size:0.88rem;">Nobody skipped.</div>`;
+      } else {
+        skippedList.innerHTML = skipped
+          .map((t) => `
+            <div class="queue-item">
+              <div>
+                <span class="queue-token-pill tabular">${escapeHtml(t.token_code)}</span>
+                <span style="margin-left:0.5rem; font-weight:600;">${escapeHtml(t.visitor_name || t.service_name)}</span>
+              </div>
+              <div style="display:flex; gap:0.4rem;">
+                <button class="btn btn-primary btn-sm" data-action="recall" data-id="${t.id}">Recall</button>
+                <button class="btn btn-danger btn-sm" data-action="cancel" data-id="${t.id}">✕</button>
+              </div>
+            </div>
+          `)
+          .join('');
+      }
+
+      if (completedRecent.length === 0) {
+        completedList.innerHTML = `<div style="color:var(--text-muted); font-size:0.88rem;">No finished visits yet.</div>`;
+      } else {
+        completedList.innerHTML = completedRecent
+          .slice(0, 6)
+          .map((t) => `
+            <div class="queue-item">
+              <div style="display:flex; align-items:center; gap:0.65rem;">
+                <span class="queue-token-pill tabular" style="background:var(--emerald-soft); color:var(--emerald);">${escapeHtml(t.token_code)}</span>
+                <div style="font-size:0.88rem;">
+                  <strong>${escapeHtml(t.service_name)}</strong>
+                  <span style="color:var(--text-subtle);"> · ${formatClock(t.completed_at)}</span>
+                </div>
+              </div>
+              <span class="badge badge-emerald">Done</span>
+            </div>
+          `)
+          .join('');
+      }
+    }
+
+    async function selectOffice(slug) {
+      currentSlug = slug;
+      if (sseSource) sseSource.close();
+      const snap = await api(`/api/offices/${encodeURIComponent(slug)}/queue`);
+      renderSnapshot(snap);
+
+      sseSource = subscribeSse(`/api/events?office=${encodeURIComponent(slug)}`, {
+        onOpen: () => {
+          ssePill.className = 'badge badge-emerald';
+          ssePill.innerHTML = '<span class="live-dot"></span> Live';
+        },
+        onError: () => {
+          ssePill.className = 'badge badge-amber';
+          ssePill.textContent = 'Reconnecting...';
+        },
+        events: {
+          queue_updated: (updatedSnap) => renderSnapshot(updatedSnap),
+        },
+      });
+    }
+
+    async function loadOffices(preferSlug = null) {
+      const res = await api('/api/offices');
+      offices = res.offices;
+      officeSelect.innerHTML = offices
+        .map((o) => `<option value="${escapeHtml(o.slug)}">${escapeHtml(o.name)}</option>`)
+        .join('');
+      const target = offices.some((o) => o.slug === (preferSlug || currentSlug))
+        ? (preferSlug || currentSlug)
+        : offices[0]?.slug;
+      if (target) {
+        officeSelect.value = target;
+        await selectOffice(target);
+      }
+    }
+
+    officeSelect.addEventListener('change', () => selectOffice(officeSelect.value));
+
+    callNextBtn.addEventListener('click', async () => {
+      if (!currentSlug) return;
+      callNextBtn.disabled = true;
+      try {
+        const res = await api(`/api/offices/${encodeURIComponent(currentSlug)}/call-next`, {
+          method: 'POST',
+          body: JSON.stringify({ counterId: Number(counterSelect.value) }),
+        });
+        renderSnapshot(res.snapshot);
+        showToast(`Called ${res.calledToken.token_code} to ${res.calledToken.counter?.name || 'Counter'}!`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+        if (currentSnapshot) renderSnapshot(currentSnapshot);
+      }
+    });
+
+    toggleOfficeBtn.addEventListener('click', async () => {
+      if (!currentSnapshot) return;
+      try {
+        const updated = await api(`/api/offices/${encodeURIComponent(currentSlug)}/status`, {
+          method: 'PATCH',
+          body: JSON.stringify({ is_active: !currentSnapshot.office.is_active }),
+        });
+        renderSnapshot(updated);
+        showToast(updated.office.is_active ? 'Office line reopened.' : 'Office line paused.');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    deleteOfficeBtn.addEventListener('click', () => {
+      if (!currentSnapshot || offices.length <= 1) return;
+      const officeName = currentSnapshot.office.name;
+      const activeTotal = currentSnapshot.metrics.activeCount + currentSnapshot.metrics.waitingCount;
+      const msg = activeTotal > 0
+        ? `Delete "${officeName}"? There are currently ${activeTotal} active/waiting tokens in this office that will also be removed.`
+        : `Delete "${officeName}" and all of its counters?`;
+
+      askConfirm(`Delete ${officeName}?`, msg, async () => {
+        try {
+          await api(`/api/offices/${encodeURIComponent(currentSlug)}`, { method: 'DELETE' });
+          currentSlug = null;
+          showToast(`Deleted "${officeName}".`);
+          await loadOffices();
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+
+    document.getElementById('add-counter-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      if (!currentSlug) return;
+      const input = document.getElementById('new-counter-name');
+      const name = input.value.trim();
+      if (!name) return;
+      try {
+        const res = await api(`/api/offices/${encodeURIComponent(currentSlug)}/counters`, {
+          method: 'POST',
+          body: JSON.stringify({ name }),
+        });
+        input.value = '';
+        renderSnapshot(res.snapshot);
+        counterSelect.value = String(res.counter.id);
+        showToast(`Added "${res.counter.name}"!`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    document.body.addEventListener('click', async (ev) => {
+      const delCounterBtn = ev.target.closest('.delete-counter-btn');
+      if (delCounterBtn) {
+        const counterId = delCounterBtn.dataset.counterId;
+        const counterName = delCounterBtn.dataset.counterName;
+        const busyCode = delCounterBtn.dataset.busyCode;
+
+        const performDelete = async () => {
+          try {
+            const res = await api(`/api/offices/${encodeURIComponent(currentSlug)}/counters/${encodeURIComponent(counterId)}`, {
+              method: 'DELETE',
+            });
+            renderSnapshot(res.snapshot);
+            if (res.requeuedTokenCodes?.length > 0) {
+              showToast(`Deleted ${counterName}. ${res.requeuedTokenCodes.join(', ')} returned to waiting line.`);
+            } else {
+              showToast(`Deleted ${counterName}.`);
+            }
+          } catch (err) {
+            showToast(err.message, 'error');
+          }
+        };
+
+        if (busyCode) {
+          askConfirm(
+            `Delete ${counterName} before completion?`,
+            `${counterName} is currently helping ${busyCode}. Deleting it now will return ${busyCode} to the waiting line so another counter can call them.`,
+            performDelete
+          );
+        } else {
+          await performDelete();
+        }
+        return;
+      }
+
+      const btn = ev.target.closest('button[data-action][data-id]');
+      if (!btn) return;
+      const action = btn.dataset.action;
+      const id = btn.dataset.id;
+      btn.disabled = true;
+      try {
+        const payload = action === 'recall' ? { counterId: Number(counterSelect.value) } : {};
+        const res = await api(`/api/tokens/${encodeURIComponent(id)}/${action}`, {
+          method: 'POST',
+          body: JSON.stringify(payload),
+        });
+        renderSnapshot(res.snapshot);
+        showToast(`${res.token.token_code} updated!`, 'success');
+      } catch (err) {
+        showToast(err.message, 'error');
+        btn.disabled = false;
+      }
+    });
+
+    setInterval(() => {
+      document.querySelectorAll('.elapsed-clock[data-ts]').forEach((el) => {
+        el.textContent = formatElapsed(Number(el.dataset.ts));
+      });
+    }, 1000);
+
+    const modal = document.getElementById('add-office-modal');
+    const closeModal = () => modal.classList.remove('open');
+    document.getElementById('open-add-office-btn').addEventListener('click', () => modal.classList.add('open'));
+    document.getElementById('close-modal-btn').addEventListener('click', closeModal);
+    document.getElementById('cancel-modal-btn').addEventListener('click', closeModal);
+
+    document.getElementById('add-office-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      try {
+        const name = document.getElementById('new-office-name').value.trim();
+        const location = document.getElementById('new-office-location').value.trim();
+        const codePrefix = document.getElementById('new-service-prefix').value.trim();
+        const serviceName = document.getElementById('new-service-name').value.trim();
+        const counters = document.getElementById('new-office-counters').value.split(',').map((s) => s.trim()).filter(Boolean);
+
+        const created = await api('/api/offices', {
+          method: 'POST',
+          body: JSON.stringify({
+            name,
+            location,
+            counters,
+            services: [{ code_prefix: codePrefix, name: serviceName, avg_service_seconds: 240 }],
+          }),
+        });
+        closeModal();
+        showToast(`Added "${created.office.name}"!`, 'success');
+        await loadOffices(created.office.slug);
+      } catch (err) {
+        showToast(err.message, 'error');
+      }
+    });
+
+    loadOffices();
+  </script>
+</body>
+</html>

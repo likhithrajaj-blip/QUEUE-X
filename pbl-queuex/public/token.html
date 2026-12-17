@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Token — QueueX</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body>
+  <header id="main-topbar" class="topbar">
+    <div class="topbar-inner">
+      <a class="brand" href="/">
+        <span class="brand-mark">Q</span>
+        <span>QueueX</span>
+      </a>
+      <nav class="nav-links">
+        <a class="nav-link" href="/">Home</a>
+        <a class="nav-link" href="/join">Get Token</a>
+        <a class="nav-link" href="/admin">Staff Desk</a>
+        <a class="nav-link" href="/display">TV Screen</a>
+        <a class="nav-link" href="/demo">Live Demo</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="container-narrow">
+    <div id="token-card" class="token-hero">
+      <div style="color:var(--text-muted);">Loading your token...</div>
+    </div>
+
+    <section class="card" style="margin-top:1rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; margin-bottom:0.75rem;">
+        <h2 style="margin:0; font-size:1rem;">Now Being Served</h2>
+        <span id="sse-pill" class="badge badge-neutral">Connecting...</span>
+      </div>
+      <div id="now-serving-list" class="queue-list"></div>
+    </section>
+
+    <section class="card" style="margin-top:1rem;">
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+        <div>
+          <div style="font-weight:700; font-size:0.95rem;">Sound &amp; Screen Alerts</div>
+          <div style="font-size:0.84rem; color:var(--text-muted);">Play a chime when your counter calls you.</div>
+        </div>
+        <button id="enable-alerts-btn" class="btn btn-outline btn-sm">Turn On Sound 🔔</button>
+      </div>
+    </section>
+  </main>
+
+  <script type="module">
+    import {
+      api,
+      escapeHtml,
+      formatClock,
+      formatDuration,
+      playTurnChime,
+      showToast,
+      subscribeSse,
+      unlockAudio,
+    } from '/js/common.js';
+
+    const params = new URLSearchParams(window.location.search);
+    const isEmbed = params.get('embed') === '1';
+    if (isEmbed) {
+      document.getElementById('main-topbar').style.display = 'none';
+    }
+
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const tokenId = pathParts[1] ? decodeURIComponent(pathParts[1]) : null;
+
+    const tokenCard = document.getElementById('token-card');
+    const nowServingList = document.getElementById('now-serving-list');
+    const ssePill = document.getElementById('sse-pill');
+    const enableAlertsBtn = document.getElementById('enable-alerts-btn');
+
+    let lastStatus = null;
+    let lastRecallCount = 0;
+
+    function triggerTurnAlert(token) {
+      playTurnChime();
+      if (navigator.vibrate) {
+        navigator.vibrate([220, 100, 220, 100, 320]);
+      }
+      if ('Notification' in window && Notification.permission === 'granted') {
+        const counterName = token.counter?.name || 'the counter';
+        new Notification(`QueueX: ${token.token_code} — It's Your Turn!`, {
+          body: `Go to ${counterName} at ${token.office.name}.`,
+        });
+      }
+      showToast(`It's your turn! Go to ${token.counter?.name || 'the counter'}.`, 'success');
+    }
+
+    function renderToken(token) {
+      const statusChangedToCalled =
+        token.status === 'called' && (lastStatus !== 'called' || token.recall_count > lastRecallCount);
+
+      if (lastStatus !== null && statusChangedToCalled) {
+        triggerTurnAlert(token);
+      }
+
+      lastStatus = token.status;
+      lastRecallCount = token.recall_count;
+      document.title = `${token.token_code} — QueueX`;
+
+      const heroClassMap = {
+        waiting: '',
+        called: 'status-called',
+        serving: 'status-serving',
+        skipped: 'status-skipped',
+      };
+      tokenCard.className = `token-hero ${heroClassMap[token.status] || ''}`;
+
+      let statusBanner = '';
+      let progressPct = 15;
+
+      if (token.status === 'waiting') {
+        const total = Math.max(token.waitingTotal || 1, token.position || 1);
+        progressPct = Math.max(15, Math.min(90, Math.round(((total - token.aheadCount) / total) * 85)));
+        statusBanner = `
+          <span class="badge badge-primary"><span class="live-dot"></span> Waiting in Line</span>
+          <p style="margin:0.55rem 0 0; color:var(--text-muted); font-size:0.98rem; font-weight:500;">
+            ${token.aheadCount === 0
+              ? "You're next! Please head near the office."
+              : `Relax anywhere — <strong>${token.aheadCount}</strong> ${token.aheadCount === 1 ? 'person is' : 'people are'} ahead of you.`}
+          </p>
+        `;
+      } else if (token.status === 'called') {
+        progressPct = 100;
+        const recallTag = token.recall_count > 0 ? ` (Called Again #${token.recall_count})` : '';
+        statusBanner = `
+          <span class="badge badge-emerald" style="font-size:0.9rem; padding:0.4rem 1rem;">
+            IT'S YOUR TURN!${recallTag}
+          </span>
+          <div style="margin-top:0.75rem; font-size:1.45rem; font-weight:900; color:var(--emerald);">
+            Go to ${escapeHtml(token.counter?.name || 'Counter 1')}
+          </div>
+        `;
+      } else if (token.status === 'serving') {
+        progressPct = 100;
+        statusBanner = `
+          <span class="badge badge-primary" style="font-size:0.9rem; padding:0.4rem 1rem;">
+            Being Helped Now
+          </span>
+          <div style="margin-top:0.65rem; font-size:1.15rem; font-weight:800; color:var(--primary);">
+            At ${escapeHtml(token.counter?.name || 'Counter')}
+          </div>
+        `;
+      } else if (token.status === 'skipped') {
+        progressPct = 0;
+        statusBanner = `
+          <span class="badge badge-amber" style="font-size:0.9rem; padding:0.4rem 1rem;">
+            Missed Turn / Skipped
+          </span>
+          <p style="margin:0.6rem 0 0; color:var(--text-muted); font-size:0.92rem;">
+            Ask the staff desk to recall your token, or get a new one below.
+          </p>
+        `;
+      } else if (token.status === 'completed') {
+        progressPct = 100;
+        if (!isEmbed) localStorage.removeItem('queuex_active_token');
+        statusBanner = `
+          <span class="badge badge-emerald">Visit Finished ✓</span>
+          <p style="margin:0.6rem 0 0; color:var(--text-muted); font-size:0.92rem;">
+            All done at ${formatClock(token.completed_at)}. Thanks for using QueueX!
+          </p>
+        `;
+      } else {
+        progressPct = 0;
+        if (!isEmbed) localStorage.removeItem('queuex_active_token');
+        statusBanner = `
+          <span class="badge badge-neutral">Cancelled</span>
+          <p style="margin:0.6rem 0 0; color:var(--text-muted); font-size:0.92rem;">
+            You left this line.
+          </p>
+        `;
+      }
+
+      const embedSuffix = isEmbed ? '?embed=1' : '';
+      const actionsHtml = ['waiting', 'skipped'].includes(token.status)
+        ? `<button id="cancel-token-btn" class="btn btn-danger btn-sm">Leave Line</button>`
+        : `<a href="/join/${encodeURIComponent(token.office.slug)}${embedSuffix}" class="btn btn-primary btn-sm">Get New Token</a>`;
+
+      tokenCard.innerHTML = `
+        <div style="font-size:0.84rem; font-weight:700; color:var(--text-subtle); text-transform:uppercase; letter-spacing:0.05em;">
+          ${escapeHtml(token.office.name)}
+        </div>
+        <div style="font-size:0.92rem; color:var(--text-muted); margin-top:0.15rem;">
+          ${escapeHtml(token.service.name)}
+        </div>
+        <div class="token-code-xl tabular">${escapeHtml(token.token_code)}</div>
+        ${statusBanner}
+
+        <div class="progress-track" aria-hidden="true">
+          <div class="progress-fill" style="width:${progressPct}%;"></div>
+        </div>
+
+        <div class="stat-strip">
+          <div class="stat-box">
+            <div class="stat-value tabular">${token.status === 'waiting' ? `#${token.position}` : '—'}</div>
+            <div class="stat-label">Your Spot</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-value tabular">${token.status === 'waiting' ? token.aheadCount : '—'}</div>
+            <div class="stat-label">Ahead</div>
+          </div>
+          <div class="stat-box">
+            <div class="stat-value tabular">${token.status === 'waiting' ? formatDuration(token.estimatedWaitSeconds) : token.status.toUpperCase()}</div>
+            <div class="stat-label">${token.status === 'waiting' ? 'Est. Wait' : 'Status'}</div>
+          </div>
+        </div>
+
+        <div style="margin-top:1.25rem; padding-top:0.9rem; border-top:1px solid var(--border); display:flex; justify-content:space-between; align-items:center; gap:0.75rem; flex-wrap:wrap; font-size:0.84rem; color:var(--text-muted);">
+          <div>
+            Issued ${formatClock(token.created_at)}
+            ${token.visitor_name ? ` · ${escapeHtml(token.visitor_name)}` : ''}
+          </div>
+          <div>${actionsHtml}</div>
+        </div>
+      `;
+
+      const cancelBtn = document.getElementById('cancel-token-btn');
+      if (cancelBtn) {
+        cancelBtn.addEventListener('click', async () => {
+          cancelBtn.disabled = true;
+          try {
+            const { token: updated } = await api(`/api/tokens/${encodeURIComponent(token.id)}/cancel`, { method: 'POST' });
+            renderToken(updated);
+            showToast('You left the line.');
+          } catch (err) {
+            showToast(err.message, 'error');
+            cancelBtn.disabled = false;
+          }
+        });
+      }
+
+      if (!token.currentlyServing || token.currentlyServing.length === 0) {
+        nowServingList.innerHTML = `<div style="color:var(--text-muted); font-size:0.9rem;">No counter is serving right now.</div>`;
+      } else {
+        nowServingList.innerHTML = token.currentlyServing
+          .map(
+            (item) => `
+              <div class="queue-item">
+                <div style="display:flex; align-items:center; gap:0.75rem;">
+                  <span class="queue-token-pill tabular" style="background:var(--emerald-soft); color:var(--emerald);">${escapeHtml(item.token_code)}</span>
+                  <div>
+                    <div style="font-weight:700; font-size:0.92rem;">${escapeHtml(item.counter_name || 'Counter')}</div>
+                    <div style="font-size:0.8rem; color:var(--text-muted);">${escapeHtml(item.service_name)}</div>
+                  </div>
+                </div>
+                <span class="badge ${item.status === 'serving' ? 'badge-primary' : 'badge-emerald'}">${escapeHtml(item.status.toUpperCase())}</span>
+              </div>
+            `
+          )
+          .join('');
+      }
+    }
+
+    enableAlertsBtn.addEventListener('click', async () => {
+      unlockAudio();
+      playTurnChime();
+      if ('Notification' in window && Notification.permission === 'default') {
+        await Notification.requestPermission();
+      }
+      enableAlertsBtn.textContent = 'Sound On 🔔';
+      enableAlertsBtn.classList.add('btn-emerald');
+      enableAlertsBtn.classList.remove('btn-outline');
+    });
+
+    async function start() {
+      if (!tokenId) {
+        tokenCard.innerHTML = `<p>No token found. <a href="/join" class="btn btn-primary btn-sm">Get a Token</a></p>`;
+        return;
+      }
+
+      try {
+        const { token } = await api(`/api/tokens/${encodeURIComponent(tokenId)}`);
+        renderToken(token);
+
+        subscribeSse(`/api/events?token=${encodeURIComponent(tokenId)}`, {
+          onOpen: () => {
+            ssePill.className = 'badge badge-emerald';
+            ssePill.innerHTML = '<span class="live-dot"></span> Live updates';
+          },
+          onError: () => {
+            ssePill.className = 'badge badge-amber';
+            ssePill.textContent = 'Reconnecting...';
+          },
+          events: {
+            token_updated: (updatedToken) => renderToken(updatedToken),
+          },
+        });
+      } catch (err) {
+        tokenCard.innerHTML = `
+          <h2 style="margin:0 0 0.5rem;">Ticket Not Found</h2>
+          <p style="color:var(--text-muted);">${escapeHtml(err.message)}</p>
+          <a href="/join" class="btn btn-primary">Get a New Token</a>
+        `;
+      }
+    }
+
+    start();
+  </script>
+</body>
+</html>

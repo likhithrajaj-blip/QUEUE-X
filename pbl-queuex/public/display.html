@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Hallway Display — QueueX</title>
+  <link rel="stylesheet" href="/css/styles.css" />
+</head>
+<body class="display-mode">
+  <div class="display-shell">
+    <header style="display:flex; justify-content:space-between; align-items:center; gap:1rem; flex-wrap:wrap;">
+      <div style="display:flex; align-items:center; gap:0.85rem;">
+        <a href="/" class="brand-mark" style="width:42px; height:42px; font-size:1.2rem;">Q</a>
+        <div>
+          <div id="disp-office-name" style="font-size:1.5rem; font-weight:800; line-height:1.15;">Loading Office...</div>
+          <div id="disp-office-loc" style="font-size:0.9rem; color:#94a3b8;">QueueX Live Hallway Board</div>
+        </div>
+      </div>
+
+      <div style="display:flex; align-items:center; gap:0.75rem; flex-wrap:wrap;">
+        <select id="disp-office-select" class="select" style="width:auto; background:#111827; color:#fff; border-color:#374151;"></select>
+        <div id="disp-clock" class="tabular" style="font-size:1.25rem; font-weight:700; color:#e2e8f0;"></div>
+      </div>
+    </header>
+
+    <div class="display-grid">
+      <!-- Left: Now Serving -->
+      <section class="display-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1.15rem;">
+          <h2 style="margin:0; font-size:1.1rem; text-transform:uppercase; letter-spacing:0.08em; color:#34d399;">
+            ● Now Serving
+          </h2>
+          <span id="disp-sse" class="badge badge-emerald"><span class="live-dot"></span> Live</span>
+        </div>
+        <div id="disp-serving-list"></div>
+      </section>
+
+      <!-- Right: Up Next + QR Join -->
+      <section style="display:flex; flex-direction:column; gap:1.5rem;">
+        <div class="display-card" style="flex:1;">
+          <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:1rem;">
+            <h2 style="margin:0; font-size:1.05rem; text-transform:uppercase; letter-spacing:0.08em; color:#a5b4fc;">
+              Up Next in Line
+            </h2>
+            <span id="disp-waiting-count" class="badge badge-primary tabular">0 waiting</span>
+          </div>
+          <div id="disp-waiting-list" style="display:flex; flex-direction:column; gap:0.65rem;"></div>
+        </div>
+
+        <div class="display-card" style="display:flex; align-items:center; gap:1.25rem;">
+          <div id="disp-qr-box" style="width:128px; height:128px; background:#fff; padding:6px; border-radius:12px; flex-shrink:0;"></div>
+          <div>
+            <div style="font-weight:800; font-size:1.15rem; margin-bottom:0.25rem;">Scan QR to Join Queue</div>
+            <div style="font-size:0.9rem; color:#94a3b8; margin-bottom:0.5rem;">
+              No app download needed. Track your live turn right from your phone.
+            </div>
+            <div id="disp-join-url" style="font-size:0.8rem; color:#818cf8; word-break:break-all;"></div>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+
+  <script type="module">
+    import { api, escapeHtml, formatDuration, subscribeSse } from '/js/common.js';
+
+    const pathParts = window.location.pathname.split('/').filter(Boolean);
+    const urlSlug = pathParts[0] === 'display' && pathParts[1] ? decodeURIComponent(pathParts[1]) : null;
+
+    const officeSelect = document.getElementById('disp-office-select');
+    const officeNameEl = document.getElementById('disp-office-name');
+    const officeLocEl = document.getElementById('disp-office-loc');
+    const servingListEl = document.getElementById('disp-serving-list');
+    const waitingListEl = document.getElementById('disp-waiting-list');
+    const waitingCountEl = document.getElementById('disp-waiting-count');
+    const qrBox = document.getElementById('disp-qr-box');
+    const joinUrlEl = document.getElementById('disp-join-url');
+    const clockEl = document.getElementById('disp-clock');
+
+    let sseSource = null;
+    let qrBaseOrigin = window.location.origin;
+    let lastRenderedQrUrl = null;
+
+    function updateClock() {
+      clockEl.textContent = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' });
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    function renderSnapshot(snap) {
+      const { office, active, waiting } = snap;
+      officeNameEl.textContent = office.name;
+      officeLocEl.textContent = office.location || 'Campus Office';
+
+      const joinUrl = `${qrBaseOrigin}/join/${encodeURIComponent(office.slug)}`;
+      joinUrlEl.textContent = joinUrl;
+      if (lastRenderedQrUrl !== joinUrl) {
+        lastRenderedQrUrl = joinUrl;
+        qrBox.innerHTML = `<img src="/api/qr?text=${encodeURIComponent(joinUrl)}" alt="Join QR" style="width:100%; height:100%; display:block;" />`;
+      }
+
+      if (active.length === 0) {
+        servingListEl.innerHTML = `
+          <div style="padding:2.5rem; border:1px dashed #374151; border-radius:14px; text-align:center; color:#94a3b8; font-size:1.1rem;">
+            Waiting for staff to call the next token...
+          </div>
+        `;
+      } else {
+        servingListEl.innerHTML = active
+          .map(
+            (t) => `
+              <div class="now-serving-tile">
+                <div>
+                  <div style="font-size:0.85rem; text-transform:uppercase; letter-spacing:0.06em; color:#a7f3d0; font-weight:700;">
+                    ${escapeHtml(t.service_name)}
+                  </div>
+                  <div class="tabular" style="font-size:3.25rem; font-weight:900; line-height:1.05; color:#fff;">
+                    ${escapeHtml(t.token_code)}
+                  </div>
+                </div>
+                <div style="text-align:right;">
+                  <div style="font-size:0.82rem; color:#d1fae5; text-transform:uppercase;">Proceed To</div>
+                  <div style="font-size:1.65rem; font-weight:800; color:#fff;">${escapeHtml(t.counter_name || 'Counter')}</div>
+                </div>
+              </div>
+            `
+          )
+          .join('');
+      }
+
+      waitingCountEl.textContent = `${waiting.length} waiting`;
+      if (waiting.length === 0) {
+        waitingListEl.innerHTML = `<div style="color:#94a3b8;">No visitors waiting in line.</div>`;
+      } else {
+        waitingListEl.innerHTML = waiting
+          .slice(0, 6)
+          .map(
+            (t) => `
+              <div style="display:flex; justify-content:space-between; align-items:center; padding:0.75rem 1rem; background:#1f2937; border-radius:10px;">
+                <div style="display:flex; align-items:center; gap:0.85rem;">
+                  <span class="tabular" style="color:#94a3b8; font-weight:700;">#${t.position}</span>
+                  <span class="tabular" style="font-size:1.2rem; font-weight:800; color:#fff;">${escapeHtml(t.token_code)}</span>
+                  <span style="font-size:0.88rem; color:#cbd5e1;">${escapeHtml(t.service_name)}</span>
+                </div>
+                <span class="tabular" style="font-size:0.85rem; color:#a5b4fc;">~${formatDuration(t.estimatedWaitSeconds)}</span>
+              </div>
+            `
+          )
+          .join('');
+      }
+    }
+
+    async function selectOffice(slug) {
+      if (sseSource) sseSource.close();
+      const snap = await api(`/api/offices/${encodeURIComponent(slug)}/queue`);
+      renderSnapshot(snap);
+      sseSource = subscribeSse(`/api/events?office=${encodeURIComponent(slug)}`, {
+        events: { queue_updated: renderSnapshot },
+      });
+    }
+
+    async function init() {
+      const isLocalhost = ['localhost', '127.0.0.1'].includes(window.location.hostname);
+      const [{ offices }, netRes] = await Promise.all([
+        api('/api/offices'),
+        isLocalhost ? api('/api/network').catch(() => null) : Promise.resolve(null),
+      ]);
+      if (isLocalhost && netRes?.suggestedOrigin) {
+        qrBaseOrigin = netRes.suggestedOrigin;
+      }
+      officeSelect.innerHTML = offices
+        .map((o) => `<option value="${escapeHtml(o.slug)}">${escapeHtml(o.name)}</option>`)
+        .join('');
+      const initial = offices.find((o) => o.slug === urlSlug) || offices[0];
+      if (initial) {
+        officeSelect.value = initial.slug;
+        await selectOffice(initial.slug);
+      }
+      officeSelect.addEventListener('change', () => {
+        history.replaceState(null, '', `/display/${encodeURIComponent(officeSelect.value)}`);
+        selectOffice(officeSelect.value);
+      });
+    }
+
+    init();
+  </script>
+</body>
+</html>
